@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Preview Tool</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .file-input {
+            margin-bottom: 20px;
+            text-align: center;
+            padding: 20px;
+            border: 2px dashed #ccc;
+            border-radius: 5px;
+            background-color: #fafafa;
+        }
+        #file-input {
+            display: none;
+        }
+        .file-label {
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .file-label:hover {
+            background-color: #45a049;
+        }
+        .file-name {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+        #pdf-container {
+            margin-top: 20px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            overflow: auto;
+            max-height: 80vh;
+            position: relative;
+            scroll-behavior: smooth;
+        }
+        #pdf-pages {
+            width: 100%;
+        }
+        .pdf-page {
+            width: 100%;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .pdf-page:last-child {
+            margin-bottom: 0;
+        }
+        .page-controls {
+            margin: 10px 0;
+            text-align: center;
+        }
+        .page-controls button {
+            padding: 5px 15px;
+            margin: 0 5px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .page-controls button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .page-info {
+            display: inline-block;
+            margin: 0 15px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 style="text-align: center; color: #333;">PDF Preview Tool</h1>
+        <div class="file-input">
+            <input type="file" id="file-input" accept=".pdf" />
+            <label for="file-input" class="file-label">Choose PDF File</label>
+            <div class="file-name" id="file-name">No file chosen</div>
+        </div>
+        
+        <div class="page-controls" id="page-controls" style="display: none;">
+            <button id="prev-page">Previous</button>
+            <span class="page-info">Page <span id="page-num"></span> of <span id="page-count"></span></span>
+            <button id="next-page">Next</button>
+        </div>
+        
+        <div id="pdf-container">
+            <div id="pdf-pages">
+                <!-- PDF pages will be rendered here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- PDF.js library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <script>
+        // Set the worker source for PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Get DOM elements
+        const fileInput = document.getElementById('file-input');
+        const fileName = document.getElementById('file-name');
+        const pdfViewer = document.getElementById('pdf-viewer');
+        const pageNum = document.getElementById('page-num');
+        const pageCount = document.getElementById('page-count');
+        const prevPageBtn = document.getElementById('prev-page');
+        const nextPageBtn = document.getElementById('next-page');
+        const pageControls = document.getElementById('page-controls');
+
+        let pdfDoc = null;
+        let pageNumCurrent = 1;
+        let pageRendering = false;
+        let pageNumPending = null;
+        const scale = 1.5;
+
+        // Update page number based on scroll position
+        function updatePageNumberOnScroll() {
+            if (!pdfDoc) return;
+            
+            const container = document.getElementById('pdf-container');
+            const pages = document.querySelectorAll('.page-container');
+            const containerRect = container.getBoundingClientRect();
+            const containerTop = containerRect.top + container.scrollTop;
+            
+            let currentPage = 1;
+            let minDistance = Infinity;
+            
+            // Find the page closest to the top of the viewport
+            pages.forEach((page, index) => {
+                const pageRect = page.getBoundingClientRect();
+                const distance = Math.abs(containerRect.top - pageRect.top);
+                
+                if (distance < minDistance) {
+                    minDistance = distance;
+                    currentPage = index + 1;
+                }
+            });
+            
+            if (currentPage !== pageNumCurrent) {
+                pageNumCurrent = currentPage;
+                pageNum.textContent = pageNumCurrent;
+                // Update button states
+                prevPageBtn.disabled = pageNumCurrent <= 1;
+                nextPageBtn.disabled = pageNumCurrent >= pdfDoc.numPages;
+            }
+        }
+        
+        // Handle file selection
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file && file.type === 'application/pdf') {
+                fileName.textContent = file.name;
+                
+                // Clear previous PDF content
+                document.getElementById('pdf-pages').innerHTML = '';
+                
+                // Read the file as ArrayBuffer
+                const fileReader = new FileReader();
+                fileReader.onload = function() {
+                    const typedArray = new Uint8Array(this.result);
+                    
+                    // Load the PDF
+                    pdfjsLib.getDocument(typedArray).promise.then(function(pdf) {
+                        pdfDoc = pdf;
+                        pageCount.textContent = pdf.numPages;
+                        pageControls.style.display = 'block';
+                        
+                        // Render all pages
+                        for (let i = 1; i <= pdf.numPages; i++) {
+                            renderPage(i);
+                        }
+                        
+                        // Set initial page
+                        pageNumCurrent = 1;
+                        pageNum.textContent = pageNumCurrent;
+                        
+                        // Add scroll event listener
+                        const container = document.getElementById('pdf-container');
+                        container.addEventListener('scroll', updatePageNumberOnScroll);
+                        
+                    }).catch(function(error) {
+                        console.error('Error loading PDF:', error);
+                        alert('Error loading PDF. Please try another file.');
+                    });
+                };
+                fileReader.readAsArrayBuffer(file);
+            } else {
+                fileName.textContent = 'Please select a valid PDF file';
+                pageControls.style.display = 'none';
+                document.getElementById('pdf-pages').innerHTML = '';
+            }
+        });
+
+        // Create a canvas for a page
+        function createPageCanvas(viewport) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            canvas.className = 'pdf-page';
+            return { canvas, context };
+        }
+
+        // Render the page
+        function renderPage(num) {
+            pageRendering = true;
+            
+            // Using promise to fetch the page
+            pdfDoc.getPage(num).then(function(page) {
+                const viewport = page.getViewport({ scale: scale });
+                const { canvas, context } = createPageCanvas(viewport);
+                
+                // Add canvas to the pages container if it doesn't exist
+                const pageElement = document.getElementById(`page-${num}`);
+                const pagesContainer = document.getElementById('pdf-pages');
+                
+                if (!pageElement) {
+                    const pageDiv = document.createElement('div');
+                    pageDiv.id = `page-${num}`;
+                    pageDiv.className = 'page-container';
+                    pageDiv.appendChild(canvas);
+                    pagesContainer.appendChild(pageDiv);
+                }
+                
+                // Prepare render context
+                const renderContext = {
+                    canvasContext: context,
+                    viewport: viewport
+                };
+                
+                // Render PDF page into canvas context
+                const renderTask = page.render(renderContext);
+                
+                // Wait for rendering to finish
+                renderTask.promise.then(function() {
+                    pageRendering = false;
+                    if (pageNumPending !== null) {
+                        // New page rendering is pending
+                        renderPage(pageNumPending);
+                        pageNumPending = null;
+                    }
+                });
+                
+                // Update page number based on scroll position
+                updatePageNumberOnScroll();
+            });
+            
+            // Update button states
+            prevPageBtn.disabled = num <= 1;
+            nextPageBtn.disabled = num >= pdfDoc.numPages;
+        }
+
+        // Button event listeners
+        function queueRenderPage(num) {
+            if (pageRendering) {
+                pageNumPending = num;
+            } else {
+                // Scroll to the selected page
+                const pageElement = document.getElementById(`page-${num}`);
+                if (pageElement) {
+                    pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                pageNumCurrent = num;
+                pageNum.textContent = num;
+                
+                // Update button states
+                prevPageBtn.disabled = num <= 1;
+                nextPageBtn.disabled = num >= pdfDoc.numPages;
+            }
+        }
+
+        // Previous page
+        prevPageBtn.addEventListener('click', function() {
+            if (pageNumCurrent <= 1) {
+                return;
+            }
+            pageNumCurrent--;
+            queueRenderPage(pageNumCurrent);
+        });
+
+        // Next page
+        nextPageBtn.addEventListener('click', function() {
+            if (pageNumCurrent >= pdfDoc.numPages) {
+                return;
+            }
+            pageNumCurrent++;
+            queueRenderPage(pageNumCurrent);
+        });
+
+        // Keyboard navigation
+        document.addEventListener('keydown', function(e) {
+            if (!pdfDoc) return;
+            
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+                // Previous page
+                if (pageNumCurrent > 1) {
+                    pageNumCurrent--;
+                    queueRenderPage(pageNumCurrent);
+                }
+                e.preventDefault();
+            } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+                // Next page
+                if (pageNumCurrent < pdfDoc.numPages) {
+                    pageNumCurrent++;
+                    queueRenderPage(pageNumCurrent);
+                }
+                e.preventDefault();
+            } else if (e.key === 'Home') {
+                // First page
+                pageNumCurrent = 1;
+                queueRenderPage(pageNumCurrent);
+                e.preventDefault();
+            } else if (e.key === 'End') {
+                // Last page
+                pageNumCurrent = pdfDoc.numPages;
+                queueRenderPage(pageNumCurrent);
+                e.preventDefault();
+            }
+        });
+    </script>
+</body>
+</html>

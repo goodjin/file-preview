@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Preview Service</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        .drop-zone {
+            border: 2px dashed #ccc;
+            border-radius: 0.5rem;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .drop-zone:hover {
+            border-color: #4F46E5;
+            background-color: #F5F3FF;
+        }
+        .drop-zone.dragover {
+            border-color: #4F46E5;
+            background-color: #EEF2FF;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <div class="container mx-auto px-4 py-6 flex-1 flex flex-col">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">Document Preview Service</h1>
+            <p class="text-gray-600">Upload and preview your documents in the browser</p>
+        </header>
+
+        <!-- Upload Section (20% height) -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold text-gray-800 mb-4">Upload Document</h2>
+            
+            <!-- Uploaded File Info (initially hidden) -->
+            <div id="uploaded-file" class="mb-4 p-3 bg-gray-50 rounded-md border border-gray-200 hidden">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-2 min-w-0">
+                        <svg class="h-5 w-5 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span class="text-sm font-medium text-gray-700 truncate" id="file-name">document.pdf</span>
+                    </div>
+                    <button id="change-file" class="text-sm text-indigo-600 hover:text-indigo-800 whitespace-nowrap ml-2">Change File</button>
+                </div>
+            </div>
+            
+            <!-- Upload Area (always visible) -->
+            <div id="upload-area" class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-indigo-400 transition-colors cursor-pointer">
+                <div class="space-y-2">
+                    <svg class="mx-auto h-10 w-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                    </svg>
+                    <p class="text-gray-600">Drag and drop your document here</p>
+                    <p class="text-sm text-gray-500">or <span class="text-indigo-600 hover:underline">click to browse files</span></p>
+                    <p class="text-xs text-gray-400 mt-1">Supports: .pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx</p>
+                </div>
+                <input type="file" id="file-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp">
+            </div>
+            
+            <div id="error-message" class="mt-3 p-2 bg-red-50 text-red-700 rounded-md text-sm hidden"></div>
+        </div>
+
+        <!-- Preview Section (remaining height) -->
+        <div class="bg-white rounded-lg shadow-md p-6 flex-1 flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold text-gray-800">Document Preview</h2>
+                <div class="flex items-center space-x-2">
+                    <span id="zoom-level" class="text-sm text-gray-500">100%</span>
+                    <button id="zoom-out" class="p-1.5 rounded hover:bg-gray-100 text-gray-600" title="Zoom Out">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5 10a1 1 0 011-1h8a1 1 0 110 2H6a1 1 0 01-1-1z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                    <button id="zoom-reset" class="px-2 py-1 text-sm rounded bg-white border border-gray-300 text-gray-700 hover:bg-gray-50" title="Reset Zoom">
+                        Reset
+                    </button>
+                    <button id="zoom-in" class="p-1.5 rounded hover:bg-gray-100 text-gray-600" title="Zoom In">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="border border-gray-200 rounded-lg overflow-hidden shadow-sm flex-1 flex flex-col">
+                <div id="preview-container" class="flex-1 flex flex-col bg-gray-50">
+                    <div class="flex-1 overflow-auto bg-white">
+                        <div id="pdf-container" class="w-full h-full flex items-center justify-center p-4">
+                            <div id="empty-state" class="text-center text-gray-400 py-12">
+                                <svg class="mx-auto h-12 w-12 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                <p>Upload a document to preview it here</p>
+                            </div>
+                            <iframe id="pdf-preview" class="w-full h-full border-0 hidden" src="about:blank"></iframe>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+
+    <script>
+        // Ignore extension-related errors
+        if (window.chrome && chrome.runtime) {
+            try {
+                chrome.runtime.onMessage.addListener(function() {});
+            } catch (e) {
+                // Ignore extension errors
+                console.log('Extension error ignored');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // DOM Elements
+            const uploadArea = document.getElementById('upload-area');
+            const fileInput = document.getElementById('file-input');
+            const previewContainer = document.getElementById('preview-container');
+            const pdfPreview = document.getElementById('pdf-preview');
+            const errorMessage = document.getElementById('error-message');
+            const zoomInBtn = document.getElementById('zoom-in');
+            const zoomOutBtn = document.getElementById('zoom-out');
+            const zoomResetBtn = document.getElementById('zoom-reset');
+            const zoomLevel = document.getElementById('zoom-level');
+            const pdfContainer = document.getElementById('pdf-container');
+            const emptyState = document.getElementById('empty-state');
+            const uploadedFile = document.getElementById('uploaded-file');
+            const fileName = document.getElementById('file-name');
+            const changeFileBtn = document.getElementById('change-file');
+            
+            // State
+            let currentScale = 1;
+            const ZOOM_STEP = 0.25;
+            const MIN_ZOOM = 0.5;
+            const MAX_ZOOM = 3;
+            let currentFile = null;
+
+            // Initialize zoom controls
+            function updateZoomUI() {
+                zoomLevel.textContent = `${Math.round(currentScale * 100)}%`;
+                pdfContainer.style.transform = `scale(${currentScale})`;
+                pdfContainer.style.transformOrigin = 'center top';
+                
+                // Toggle button states
+                zoomInBtn.disabled = currentScale >= MAX_ZOOM;
+                zoomOutBtn.disabled = currentScale <= MIN_ZOOM;
+                zoomResetBtn.disabled = currentScale === 1;
+            }
+
+            // Zoom functions
+            function zoomIn() {
+                if (currentScale < MAX_ZOOM) {
+                    currentScale = Math.min(currentScale + ZOOM_STEP, MAX_ZOOM);
+                    updateZoomUI();
+                }
+            }
+
+            function zoomOut() {
+                if (currentScale > MIN_ZOOM) {
+                    currentScale = Math.max(currentScale - ZOOM_STEP, MIN_ZOOM);
+                    updateZoomUI();
+                }
+            }
+
+            function resetZoom() {
+                currentScale = 1;
+                updateZoomUI();
+            }
+
+            // Initialize zoom controls
+            function updateZoomUI() {
+                zoomLevel.textContent = `${Math.round(currentScale * 100)}%`;
+                pdfContainer.style.transform = `scale(${currentScale})`;
+                pdfContainer.style.transformOrigin = 'center top';
+                
+                // Toggle button states
+                zoomInBtn.disabled = currentScale >= MAX_ZOOM;
+                zoomOutBtn.disabled = currentScale <= MIN_ZOOM;
+                zoomResetBtn.disabled = currentScale === 1;
+            }
+
+            // Zoom functions
+            function zoomIn() {
+                if (currentScale < MAX_ZOOM) {
+                    currentScale = Math.min(currentScale + ZOOM_STEP, MAX_ZOOM);
+                    updateZoomUI();
+                }
+            }
+
+            function zoomOut() {
+                if (currentScale > MIN_ZOOM) {
+                    currentScale = Math.max(currentScale - ZOOM_STEP, MIN_ZOOM);
+                    updateZoomUI();
+                }
+            }
+
+            function resetZoom() {
+                currentScale = 1;
+                updateZoomUI();
+            }
+
+            // Event listeners for zoom controls
+            zoomInBtn.addEventListener('click', zoomIn);
+            zoomOutBtn.addEventListener('click', zoomOut);
+            zoomResetBtn.addEventListener('click', resetZoom);
+
+            // Handle drag and drop
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            // Highlight drop zone when dragging files over it
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.classList.add('border-indigo-500', 'bg-indigo-50');
+                });
+            });
+
+            // Remove highlight when leaving or dropping
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+                });
+            });
+
+            // Handle file selection via input
+            function handleFileSelect() {
+                if (fileInput.files && fileInput.files[0]) {
+                    processFile(fileInput.files[0]);
+                }
+            }
+
+            // Handle dropped files
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                if (dt.files && dt.files[0]) {
+                    processFile(dt.files[0]);
+                }
+            }
+
+            // Global function to handle file upload
+            async function handleFileUpload(file) {
+                if (!file) return;
+
+                try {
+                    // Show loading state
+                    if (errorMessage) errorMessage.classList.add('hidden');
+                    
+                    // Show file info
+                    if (fileName) fileName.textContent = file.name;
+                    if (uploadedFile) uploadedFile.classList.remove('hidden');
+                    
+                    // Create FormData
+                    const formData = new FormData();
+                    formData.append('file', file);
+
+                    console.log('Uploading file:', file.name);
+                    
+                    // Upload file
+                    const response = await fetch('/api/upload', {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    if (!response.ok) {
+                        const error = await response.text();
+                        throw new Error(`Upload failed: ${response.status} - ${error}`);
+                    }
+
+                    const result = await response.json();
+                    console.log('Upload successful:', result);
+                    
+                    // Show preview
+                    showPreview(result, file.name);
+                    
+                    // Show the preview container
+                    if (previewContainer) {
+                        previewContainer.classList.remove('hidden');
+                    }
+                    
+                    // Hide the empty state
+                    if (emptyState) {
+                        emptyState.classList.add('hidden');
+                    }
+                    
+                    // Reset file input to allow selecting the same file again
+                    fileInput.value = '';
+                    
+                    return result;
+                } catch (error) {
+                    console.error('Error:', error);
+                    errorMessage.textContent = error.message || 'An error occurred while processing your file. Please try again.';
+                    errorMessage.classList.remove('hidden');
+                    
+                    // Reset the drop zone on error
+                    resetDropZone();
+                }
+            }
+            
+            // Highlight drop zone when dragging files over it
+            ['dragenter', 'dragover'].forEach(eventName => {
+
+            function showPreview(result, fileName) {
+                // Get the file ID from the URL or response
+                const fileId = typeof result === 'string' ? result.split('/').pop() : result.file_id;
+                const previewUrl = `/api/preview/${fileId}.pdf#toolbar=1&view=FitH`;
+                
+                console.log('Setting preview source to:', previewUrl);
+                
+                // Set the PDF source with the correct API endpoint
+                pdfPreview.src = previewUrl;
+                
+                // Reset zoom
+                resetZoom();
+                
+                // Update file name in the UI
+                if (fileName) {
+                    document.title = `${fileName} - Document Preview`;
+                    if (document.getElementById('file-name')) {
+                        document.getElementById('file-name').textContent = fileName;
+                    }
+                }
+                
+                // Make sure the preview container is visible
+                if (previewContainer) {
+                    previewContainer.style.display = 'flex';
+                }
+            }
+
+            // Show error message
+            function showError(message) {
+                errorMessage.textContent = message;
+                errorMessage.classList.remove('hidden');
+            }
+
+            // Reset drop zone to initial state
+            function resetDropZone() {
+                dropZone.innerHTML = `
+                    <div class="space-y-2">
+                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+                        <p class="text-gray-600">Drag and drop your document here</p>
+                        <p class="text-sm text-gray-500">or <span class="text-indigo-600 hover:underline">browse files</span></p>
+                        <p class="text-xs text-gray-400 mt-2">Supports: .doc, .docx, .xls, .xlsx, .ppt, .pptx, .odt, .ods, .odp, .pdf</p>
+                    </div>
+                `;
+                
+                // Re-add event listeners
+                dropZone.addEventListener('click', () => fileInput.click());
+                fileInput.value = '';
+                currentFile = null;
+                uploadedFile.classList.add('hidden');
+            }
+
+            // Handle file input change
+            fileInput.addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (files && files.length > 0) {
+                    handleFileUpload(files[0]);
+                }
+            });
+            
+            // Handle drop
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files && files.length > 0) {
+                    handleFileUpload(files[0]);
+                }
+            });
+            
+            // Make drop zone clickable - but don't interfere with the file input
+            dropZone.addEventListener('click', (e) => {
+                if (e.target === dropZone || e.target.closest('.drop-zone-content')) {
+                    fileInput.click();
+                }
+            });
+            
+            // Prevent default drag behaviors
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+            
+            // Highlight drop zone when item is dragged over it
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, highlight, false);
+            });
+            
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, unhighlight, false);
+            });
+            
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            
+            function highlight() {
+                dropZone.classList.add('border-indigo-500', 'bg-indigo-50');
+            }
+            
+            function unhighlight() {
+                dropZone.classList.remove('border-indigo-500', 'bg-indigo-50');
+            }
+            
+            // Handle change file button
+            if (changeFileBtn) {
+                changeFileBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    fileInput.click();
+                });
+            }
+            
+            // Handle drag and drop
+            if (uploadArea) {
+                // Prevent default drag behaviors
+                ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                    uploadArea.addEventListener(eventName, preventDefaults, false);
+                });
+                
+                // Highlight drop area when item is dragged over it
+                ['dragenter', 'dragover'].forEach(eventName => {
+                    uploadArea.addEventListener(eventName, highlight, false);
+                });
+                
+                ['dragleave', 'drop'].forEach(eventName => {
+                    uploadArea.addEventListener(eventName, unhighlight, false);
+                });
+                
+                // Handle dropped files
+                uploadArea.addEventListener('drop', handleDrop, false);
+                
+                function preventDefaults(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+                
+                function highlight() {
+                    uploadArea.classList.add('border-indigo-500', 'bg-indigo-50');
+                    uploadArea.classList.remove('border-gray-300');
+                }
+                
+                function unhighlight() {
+                    uploadArea.classList.remove('border-indigo-500', 'bg-indigo-50');
+                    uploadArea.classList.add('border-gray-300');
+                }
+            }
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length) {
+                    handleFiles(files);
+                }
+            }
+
+
+            function handleFiles(files) {
+                if (files.length === 0) return;
+                
+                const file = files[0];
+                const formData = new FormData();
+                formData.append('file', file);
+                
+                // Show loading state
+                dropZone.innerHTML = `
+                    <div class="flex flex-col items-center">
+                        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-2"></div>
+                        <p class="text-gray-600">Uploading and processing ${file.name}...</p>
+                    </div>
+                `;
+                
+                // Upload the file
+                fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        return response.json().then(err => {
+                            throw new Error(err.detail || 'Upload failed');
+                        });
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('Upload successful:', data);
+                    if (!data.file_id) {
+                        throw new Error('No file ID returned from server');
+                    }
+                    
+                    // Show the preview
+                    previewContainer.classList.remove('hidden');
+                    const pdfUrl = `/api/preview/${data.file_id}.pdf`;
+                    console.log('Loading PDF from:', pdfUrl);
+                    pdfPreview.src = pdfUrl;
+                    
+            // Hide the drop zone
+            dropZone.classList.add('hidden');
+            
+            // Hide any previous error messages
+            errorMessage.classList.add('hidden');
+        }
+
+        // Reset drop zone to initial state
+        function resetDropZone() {
+            // Show the drop zone
+            if (dropZone) {
+                dropZone.classList.remove('hidden');
+            }
+            
+            // Reset file input
+            if (fileInput) {
+                fileInput.value = '';
+            }
+            
+            // Reset preview
+            if (pdfPreview) {
+                pdfPreview.src = '';
+                pdfPreview.classList.add('hidden');
+            }
+            
+            // Show empty state
+            if (emptyState) {
+                emptyState.classList.remove('hidden');
+            }
+            
+            // Reset zoom
+            currentScale = 1;
+            updateZoomUI();
+        }
+        
+        // Initialize the page
+        resetDropZone();
+    });
+    </script>
+</body>
+</html>

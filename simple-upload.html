@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Document Preview</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen p-8">
+    <div class="max-w-4xl mx-auto bg-white rounded-lg shadow-md p-6">
+        <h1 class="text-2xl font-bold text-gray-800 mb-6">Document Preview</h1>
+        
+        <!-- File Upload Area -->
+        <div class="mb-8 p-8 border-2 border-dashed border-gray-300 rounded-lg text-center">
+            <input type="file" id="fileInput" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf">
+            <button id="uploadBtn" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded">
+                Select File
+            </button>
+            <p class="mt-2 text-sm text-gray-500">or drag and drop file here</p>
+        </div>
+
+        <!-- Preview Area -->
+        <div id="previewContainer" class="mt-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-semibold text-gray-800">Preview</h2>
+                <div class="flex items-center space-x-2">
+                    <span id="fileName" class="text-sm text-gray-600">No file selected</span>
+                    <button id="changeFileBtn" class="text-sm text-blue-500 hover:text-blue-700 hidden">Change File</button>
+                </div>
+            </div>
+            <div class="border rounded-lg overflow-hidden bg-white">
+                <!-- Loading State -->
+                <div id="loadingState" class="hidden flex flex-col items-center justify-center p-8 bg-gray-50">
+                    <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mb-4"></div>
+                    <p id="uploadProgress" class="text-gray-600">Uploading file...</p>
+                </div>
+                
+                <!-- Empty State -->
+                <div id="emptyState" class="flex flex-col items-center justify-center p-8 bg-gray-50">
+                    <svg class="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                    <p class="text-gray-500 text-center">Upload a document to preview it here</p>
+                </div>
+                
+                <!-- PDF Preview -->
+                <iframe id="pdfPreview" class="w-full h-[800px] border-0 hidden" style="background-color: #525659;"></iframe>
+            </div>
+        </div>
+
+        <!-- Error Message -->
+        <div id="errorMessage" class="hidden mt-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // DOM Elements
+            const fileInput = document.getElementById('fileInput');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const previewContainer = document.getElementById('previewContainer');
+            const pdfPreview = document.getElementById('pdfPreview');
+            const errorMessage = document.getElementById('errorMessage');
+            const changeFileBtn = document.getElementById('changeFileBtn');
+            const fileName = document.getElementById('fileName');
+            const dropZone = document.querySelector('.border-dashed');
+            const loadingState = document.getElementById('loadingState');
+            const emptyState = document.getElementById('emptyState');
+            const uploadProgress = document.getElementById('uploadProgress');
+
+            // Event Listeners
+            uploadBtn.addEventListener('click', () => fileInput.click());
+            
+            fileInput.addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (files && files.length > 0) {
+                    handleFileUpload(files[0]);
+                }
+            });
+
+            changeFileBtn?.addEventListener('click', () => {
+                fileInput.click();
+            });
+
+            // Drag and drop handlers
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, highlight, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, unhighlight, false);
+            });
+
+            dropZone.addEventListener('drop', handleDrop, false);
+
+            // Functions
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            function highlight() {
+                dropZone.classList.add('border-blue-500', 'bg-blue-50');
+            }
+
+            function unhighlight() {
+                dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+            }
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files && files.length > 0) {
+                    handleFileUpload(files[0]);
+                }
+            }
+
+            async function handleFileUpload(file) {
+                if (!file) return;
+
+                try {
+                    // Reset previous state
+                    errorMessage.classList.add('hidden');
+                    
+                    // Show file info and loading state
+                    fileName.textContent = file.name;
+                    changeFileBtn.classList.remove('hidden');
+                    
+                    // Show loading state
+                    loadingState.classList.remove('hidden');
+                    emptyState.classList.add('hidden');
+                    pdfPreview.classList.add('hidden');
+                    
+                    // Create FormData
+                    const formData = new FormData();
+                    formData.append('file', file);
+
+                    console.log('Uploading file:', file.name);
+                    
+                    // Upload file with progress tracking
+                    const xhr = new XMLHttpRequest();
+                    
+                    // Track upload progress
+                    xhr.upload.onprogress = function(e) {
+                        if (e.lengthComputable) {
+                            const percentComplete = Math.round((e.loaded / e.total) * 100);
+                            uploadProgress.textContent = `Uploading: ${percentComplete}%`;
+                        }
+                    };
+                    
+                    // Handle upload completion
+                    const uploadPromise = new Promise((resolve, reject) => {
+                        xhr.onload = function() {
+                            if (xhr.status >= 200 && xhr.status < 300) {
+                                resolve(JSON.parse(xhr.responseText));
+                            } else {
+                                reject(new Error(`Upload failed: ${xhr.status} - ${xhr.statusText}`));
+                            }
+                        };
+                        xhr.onerror = function() {
+                            reject(new Error('Network error during upload'));
+                        };
+                    });
+                    
+                    xhr.open('POST', '/api/upload', true);
+                    xhr.send(formData);
+                    
+                    const result = await uploadPromise;
+                    console.log('Upload successful:', result);
+                    
+                    // Update progress to show conversion is in progress
+                    uploadProgress.textContent = 'Processing document...';
+                    
+                    // Show preview
+                    const fileId = result.file_id || result.split('/').pop();
+                    pdfPreview.onload = function() {
+                        // When PDF is loaded, hide loading state and show preview
+                        loadingState.classList.add('hidden');
+                        pdfPreview.classList.remove('hidden');
+                    };
+                    
+                    // Set the preview source
+                    pdfPreview.src = `/api/preview/${fileId}.pdf#toolbar=1&view=FitH`;
+                    
+                } catch (error) {
+                    console.error('Error:', error);
+                    errorMessage.textContent = error.message || 'An error occurred while processing your file. Please try again.';
+                    errorMessage.classList.remove('hidden');
+                    
+                    // Reset to empty state on error
+                    loadingState.classList.add('hidden');
+                    emptyState.classList.remove('hidden');
+                }
+            }
+        });
+    </script>
+</body>
+</html>
